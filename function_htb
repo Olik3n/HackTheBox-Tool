@@ -1,0 +1,115 @@
+hackthebox() {
+
+    BASE_DIR="$HOME/hackthebox"
+    VPN_DIR="$BASE_DIR/vpn"
+    VPN_FILE="$VPN_DIR/htb.ovpn"
+    LOG_FILE="$VPN_DIR/htb_vpn.log"
+
+    mkdir -p "$BASE_DIR" "$VPN_DIR"
+
+    show_help() {
+        cat << 'EOF'
+HackTheBox CLI – Mini Framework Personal
+USO:
+  hackthebox [OPCIÓN]
+  -m <maquina>    Crea carpeta de la máquina y entra automáticamente
+  -p              Conecta la VPN de Hack The Box (background + disown)
+  -d              Desconecta la VPN
+  -s              Muestra el estado de la VPN
+  --help          Muestra este manual
+
+ESTRUCTURA CREADA:
+  hackthebox/<maquina>/
+    ├── nmap/
+    ├── exploit/
+    ├── loot/
+    └── notes/
+
+VPN:
+  Archivo esperado:
+    ~/hackthebox/vpn/htb.ovpn
+
+EJEMPLOS:
+  hackthebox -p
+  hackthebox -m Forest
+  hackthebox -s
+  hackthebox -d
+
+EOF
+    }
+
+    case "$1" in
+
+        --help|-h|"")
+            show_help
+            ;;
+
+        -m)
+            [[ -z "$2" ]] && echo "Uso: hackthebox -m <NombreMaquina>" && return
+
+            MACHINE="$2"
+            DIR="$BASE_DIR/$MACHINE"
+
+            mkdir -p "$DIR"/{nmap,exploit,loot,notes}
+            echo "# $MACHINE" > "$DIR/notes/notes.md"
+
+            cd "$DIR" || return
+            echo "[+] Máquina '$MACHINE' creada"
+            tree -L 2 .
+            ;;
+
+        -p)
+            if [[ ! -f "$VPN_FILE" ]]; then
+                echo "[-] VPN no encontrada: $VPN_FILE"
+                return
+            fi
+
+            if ip a | grep -q tun0; then
+                echo "[!] VPN ya está conectada (tun0 activo)"
+                return
+            fi
+
+            echo "[+] Conectando a Hack The Box VPN (background)..."
+
+            sudo nohup openvpn --config "$VPN_FILE" \
+                > "$LOG_FILE" 2>&1 &
+
+            disown
+
+            echo "[+] VPN conectada y proceso oculto"
+            echo "[+] Log: $LOG_FILE"
+            ;;
+
+        -d)
+            if ! ip a | grep -q tun0; then
+                echo "[!] No hay VPN activa"
+                return
+            fi
+
+            echo "[+] Desconectando VPN..."
+            sudo pkill openvpn
+
+            sleep 1
+
+            if ip a | grep -q tun0; then
+                echo "[-] No se pudo cerrar la VPN"
+            else
+                echo "[+] VPN desconectada correctamente"
+            fi
+            ;;
+
+        -s)
+            if ip a | grep -q tun0; then
+                echo "[+] VPN ACTIVA"
+                ip a show tun0 | grep inet
+            else
+                echo "[-] VPN INACTIVA"
+            fi
+            ;;
+
+        *)
+            echo "[!] Opción no válida"
+            echo "Usa: hackthebox --help"
+            ;;
+    esac
+}
